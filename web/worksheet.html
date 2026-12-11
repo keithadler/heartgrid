@@ -18,22 +18,26 @@ canvas{max-width:100%;border:1px solid #999}
 .q span{border-bottom:1px solid #111;min-height:22px;display:block}
 .q label{font-size:12px;color:#555}
 button{font:inherit;padding:6px 12px;margin:0 6px 12px 0}
+#lang{float:right;margin-right:0}
 .key{display:none;font-size:13px;color:#222;background:#f1f1f1;padding:6px 8px;margin-top:8px}
 body.showkey .key{display:block}
 .blank{margin:0 0 28px}
 /* When printing, hide the buttons and the links in the intro line, and drop the page margin. */
 @media print{button,.sub a{display:none}body{margin:0}}
-</style></head><body>
-<h1>HeartGrid – grids with coordinates</h1>
-<div class="sub">Each square below is a cell named by its (x, y). Origin (0, 0) is the bottom-left corner; x grows to the right, y grows upward.
+</style></head><body data-i18n-title="ws.title">
+<button id="lang" data-lang-switch>日本語</button>
+<h1 data-i18n="ws.h1">HeartGrid – grids with coordinates</h1>
+<div class="sub" data-i18n="ws.sub">Each square below is a cell named by its (x, y). Origin (0, 0) is the bottom-left corner; x grows to the right, y grows upward.
 ♥ heart · ■ emerald block · ≈ water · ▲ hero · ◆ patrolling ghost · ◇ hunting ghost · ▯ door.</div>
-<button onclick="print()">Print</button><button onclick="document.body.classList.toggle('showkey')">Show / hide answer key</button>
-<section class="blank"><h2>Blank grid: plot your own points</h2><canvas id="blank"></canvas>
-<div class="sub">Plot and label A(2, 3), B(7, 1), C(10, 6). Then join them and find each side's length by counting steps along rows and columns.</div></section>
+<button onclick="print()" data-i18n="ws.print">Print</button><button onclick="document.body.classList.toggle('showkey')" data-i18n="ws.toggle">Show / hide answer key</button>
+<section class="blank"><h2 data-i18n="ws.blank">Blank grid: plot your own points</h2><canvas id="blank"></canvas>
+<div class="sub" data-i18n="ws.blankSub">Plot and label A(2, 3), B(7, 1), C(10, 6). Then join them and find each side's length by counting steps along rows and columns.</div></section>
 <div id="out"></div>
 <!-- levels.js defines LEVELS; engine.js is loaded too but only needed if this page grows features that use it. -->
-<script src="levels.js"></script><script src="engine.js"></script>
+<script src="i18n.js"></script><script src="levels.js"></script><script src="engine.js"></script>
 <script>
+I18N.apply();
+const t = I18N.t;
 // CELL = size of one square in pixels.  `out` is where the room sections are added.
 const CELL = 30, out = document.getElementById('out');
 // The blank plotting grid at the top.  Unlike the room grids, its numbers sit ON the grid lines, because a point
@@ -54,11 +58,12 @@ const CELL = 30, out = document.getElementById('out');
 // reads when printed in black and white; everything else is shown with a symbol.
 const sym = { '#': '#777', '.': '#fff', '~': '#d9e6f5' };
 // One section per room: a title, the grid, three answer lines and the (hidden) key.
-LEVELS.forEach(lv => {
+// Wrapped in a function so the language button can rebuild the sections in the other language.
+const build = () => { out.innerHTML = ''; LEVELS.forEach(lv => {
   // rows = the room as text, one string per row (see engine.js for what each character means).
   const rows = lv.rows, h = rows.length, w = rows[0].length, m = 22;
   const sec = document.createElement('section');
-  sec.innerHTML = `<h2>Room ${lv.n}: ${lv.name}</h2>`;
+  sec.innerHTML = `<h2>${t('title', { n: lv.n, name: I18N.roomName(lv) })}</h2>`;
   const cv = document.createElement('canvas'); cv.width = w * CELL + m; cv.height = h * CELL + m;
   const g = cv.getContext('2d'); g.font = '12px system-ui'; g.textAlign = 'center'; g.textBaseline = 'middle';
   // Draw every cell: fill, outline, then a symbol for hearts, blocks, the hero, the door and ghosts.
@@ -76,14 +81,12 @@ LEVELS.forEach(lv => {
   for (let c = 0; c < w; c++) g.fillText(c, m + c * CELL + CELL / 2, h * CELL + 11);
   for (let r = 0; r < h; r++) g.fillText(h - 1 - r, 10, r * CELL + CELL / 2);
   sec.appendChild(cv);
-  sec.insertAdjacentHTML('beforeend', `<div class="q">
-    <div><label>Hero starts at (x, y)</label><span></span></div>
-    <div><label>Hearts (list each point)</label><span></span></div>
-    <div><label>Fewest moves you found</label><span></span></div></div>`);
+  sec.insertAdjacentHTML('beforeend', `<div class="q">${t('ws.q')}</div>`);
   // Key: find every cell holding character ch and list it as (x, y), flipping rows so y counts up from the bottom.
   const pts = (ch, mark) => rows.flatMap((row, r) => [...row].map((x, c) => x === ch ? `(${c}, ${h - 1 - r})` : null)).filter(Boolean);
   const start = pts('P'), hearts = pts('H'), door = pts('E');
-  sec.insertAdjacentHTML('beforeend', `<div class="key">Key – start ${start.join(', ')} · hearts ${hearts.join(', ')} · door ${door.join(', ') || 'in the arch wall'} · shortest solution ${lv.opt} moves</div>`);
+  sec.insertAdjacentHTML('beforeend', `<div class="key">${t('ws.key', { start: start.join(', '), hearts: hearts.join(', '), door: door.join(', ') || t('ws.arch'), opt: lv.opt })}</div>`);
   out.appendChild(sec);
-});
+}); };
+build(); I18N.onChange = build;
 </script></body></html>

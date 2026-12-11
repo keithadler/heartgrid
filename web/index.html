@@ -4,6 +4,7 @@
     levels.js   the twelve rooms (generated: do not edit by hand)     engine.js   the rules
     render.js   draws a room on the canvas                            minimap.js  the little room map
     game.js     the controller: keyboard, panel, animation loop
+    i18n.js     the words, in English and Japanese (elements marked data-i18n are translated)
   Source: https://github.com/keithadler/heartgrid
 -->
 <html lang="en"><head><meta charset="utf-8">
@@ -64,48 +65,53 @@ details{margin-top:10px;font-size:14px}summary{cursor:pointer;color:var(--dim)}
 #sheet{display:inline-block;margin-top:8px;color:var(--dim)}
 .about{font-size:13px;color:var(--dim);margin:8px 0 0}.about code{color:#b7f5d6}
 #keys{color:var(--dim);font-size:13px;margin-top:8px}
+/* The language button, top right.  In Japanese, prefer a rounded Japanese face to match ui-rounded. */
+#lang{position:absolute;top:12px;right:14px;min-height:32px;padding:4px 12px;font-size:13px}
+html[lang=ja] body{font-family:ui-rounded,"Hiragino Maru Gothic ProN","Hiragino Sans","Yu Gothic UI",Meiryo,system-ui,sans-serif}
+html[lang=ja] h1{font-family:ui-rounded,system-ui,sans-serif}
 /* Screen-reader-only text: moved off screen (not display:none, which would hide it from screen readers too). */
 .sr{position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden}
 .axes-on{background:#5b4f86}
 /* If the operating system asks for less motion, turn off CSS transitions and smooth scrolling. */
 @media (prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;transition:none!important}}
 </style></head><body>
+<button id="lang" data-lang-switch>日本語</button>
 <h1>Heart<span>Grid</span></h1>
 <!-- One-line summary under the title -->
-<div id="sub">Collect every heart, push the emeralds, open the door – then step through to the next room.</div>
+<div id="sub" data-i18n="sub">Collect every heart, push the emeralds, open the door – then step through to the next room.</div>
 <!-- A short "what is this" with links to the code.  Native <details>: open by default, collapsible, keyboard-friendly. -->
 <details id="intro" open>
-  <summary>What is this?</summary>
-  <p>HeartGrid is a puzzle game on a coordinate grid. Collect every heart, push emerald blocks (into water, to bridge it),
+  <summary data-i18n="intro.what">What is this?</summary>
+  <p data-i18n="intro.p1">HeartGrid is a puzzle game on a coordinate grid. Collect every heart, push emerald blocks (into water, to bridge it),
   dodge the ghosts and leave through the door. Twelve rooms, each needing more moves than the last.
   For every room, the fewest possible moves has been worked out and checked by computer, so you can guess it, try to match it,
   and see how close you got.</p>
-  <p><a href="https://github.com/keithadler/heartgrid" target="_blank" rel="noopener">Source code on GitHub</a> ·
-  <a href="https://github.com/keithadler/heartgrid/tree/main/HeartGrid" target="_blank" rel="noopener">the Lean 4 proofs</a> ·
-  <a href="worksheet.html" target="_blank" rel="noopener">printable grids</a> · MIT licence</p>
+  <p><a href="https://github.com/keithadler/heartgrid" target="_blank" rel="noopener" data-i18n="intro.source">Source code on GitHub</a> ·
+  <a href="https://github.com/keithadler/heartgrid/tree/main/HeartGrid" target="_blank" rel="noopener" data-i18n="intro.proofs">the Lean 4 proofs</a> ·
+  <a href="worksheet.html" target="_blank" rel="noopener" data-i18n="intro.sheet">printable grids</a> · <span data-i18n="mit">MIT licence</span></p>
 </details>
 <!-- Left: the game board (a canvas drawn by render.js).  Right: the side panel. -->
 <div id="wrap">
-  <div id="board"><canvas id="cv" tabindex="0" role="img" aria-label="Game board"></canvas></div>
+  <div id="board"><canvas id="cv" tabindex="0" role="img" aria-label="Game board" data-i18n-aria="aria.cv"></canvas></div>
   <div id="side">
     <!-- Room name, set by game.js -->
     <h2 id="title"></h2>
     <!-- Live stats.  Every value here is filled in by refresh() in game.js. -->
-    <div class="row"><span>Moves</span><b id="moves">0</b></div>
-    <div class="row"><span>Hearts left</span><b id="hearts">0</b></div>
-    <div class="row"><span>Best</span><b id="best">–</b></div>
-    <div class="row"><span>You are on cell (x, y)</span><b id="pos">–</b></div>
-    <div class="row"><span>Moved since start</span><b id="net">Δx 0, Δy 0</b></div>
-    <div class="row"><span>Pointer is on cell</span><b id="ptr">–</b></div>
+    <div class="row"><span data-i18n="moves">Moves</span><b id="moves">0</b></div>
+    <div class="row"><span data-i18n="hearts">Hearts left</span><b id="hearts">0</b></div>
+    <div class="row"><span data-i18n="best">Best</span><b id="best">–</b></div>
+    <div class="row"><span data-i18n="pos">You are on cell (x, y)</span><b id="pos">–</b></div>
+    <div class="row"><span data-i18n="net">Moved since start</span><b id="net">Δx 0, Δy 0</b></div>
+    <div class="row"><span data-i18n="ptr">Pointer is on cell</span><b id="ptr">–</b></div>
     <div class="row"><span id="ratioLabel">Moves : shortest</span><b id="ratio">–</b></div>
 
     <!-- Optional guess before playing.  Hidden once you start or when the shortest length is already known. -->
     <div class="box" id="guess">
-      <label for="guessIn">How many moves will it take?</label><br>
-      <input id="guessIn" type="number" min="0" inputmode="numeric"> <button id="lock">Lock in</button>
+      <label for="guessIn" data-i18n="guess.q">How many moves will it take?</label><br>
+      <input id="guessIn" type="number" min="0" inputmode="numeric"> <button id="lock" data-i18n="guess.lock">Lock in</button>
     </div>
     <!-- Press to see the shortest possible length without finishing the room. -->
-    <div class="box" id="reveal"><button id="revealBtn">Reveal the shortest possible</button></div>
+    <div class="box" id="reveal"><button id="revealBtn" data-i18n="reveal">Reveal the shortest possible</button></div>
     <!-- Shown once the shortest length is known: the length and the straight-line distance bound. -->
     <div class="box ok" id="proof" hidden></div>
     <!-- After clearing a room: your guess, the bound, your moves and the shortest, side by side. -->
@@ -115,35 +121,36 @@ details{margin-top:10px;font-size:14px}summary{cursor:pointer;color:var(--dim)}
     <div id="msg" role="status"></div>
     <!-- Controls.  Keys: Space = wait, Z = undo, R = restart, G = grid.  Pause / Step appear only during a replay. -->
     <div id="btns">
-      <button id="wait">Wait (Space)</button><button id="undo">Undo (Z)</button><button id="reset">Restart (R)</button>
+      <button id="wait" data-i18n="btn.wait">Wait (Space)</button><button id="undo" data-i18n="btn.undo">Undo (Z)</button><button id="reset" data-i18n="btn.restart">Restart (R)</button>
       <button id="axes" aria-pressed="false">Grid (G)</button>
-      <button id="hint">Show shortest solution</button><button id="pause" hidden>Pause</button><button id="stepBtn" hidden>Step</button>
-      <button id="next" hidden>Next room ▶</button>
+      <button id="hint" data-i18n="btn.solution">Show shortest solution</button><button id="pause" hidden>Pause</button><button id="stepBtn" hidden data-i18n="btn.step">Step</button>
+      <button id="next" hidden data-i18n="btn.next">Next room ▶</button>
     </div>
     <p id="note"></p>
     <!-- Touch pad: undo, up, wait / left, down, right (six buttons in a 3-column grid). -->
-    <div id="pad"><button data-act="undo" aria-label="Undo">↶</button><button data-d="U" aria-label="Up">▲</button><button data-d="S" aria-label="Wait">⏸</button><button data-d="L" aria-label="Left">◀</button><button data-d="D" aria-label="Down">▼</button><button data-d="R" aria-label="Right">▶</button></div>
+    <div id="pad"><button data-act="undo" aria-label="Undo" data-i18n-aria="pad.undo">↶</button><button data-d="U" aria-label="Up" data-i18n-aria="pad.up">▲</button><button data-d="S" aria-label="Wait" data-i18n-aria="pad.wait">⏸</button><button data-d="L" aria-label="Left" data-i18n-aria="pad.left">◀</button><button data-d="D" aria-label="Down" data-i18n-aria="pad.down">▼</button><button data-d="R" aria-label="Right" data-i18n-aria="pad.right">▶</button></div>
     <!-- Move log: arrows or visited cells, with a tally of each direction below. -->
-    <div class="log"><header><span>Move log</span><button id="logMode">Show as points</button></header><div id="log"></div><div id="tally"></div></div>
+    <div class="log"><header><span data-i18n="log.title">Move log</span><button id="logMode">Show as points</button></header><div id="log"></div><div id="tally"></div></div>
     <!-- The map of rooms (minimap.js): click a room you have reached to jump to it. -->
-    <canvas id="map" width="268" height="150" aria-label="Map of rooms"></canvas>
+    <canvas id="map" width="268" height="150" aria-label="Map of rooms" data-i18n-aria="aria.map"></canvas>
     <!-- Extra material, folded away so the main panel stays short. -->
     <details>
-      <summary>More</summary>
-      <table id="seq"><thead><tr><th>Room</th><th>Shortest</th><th>+ vs prev</th><th>Yours</th></tr></thead><tbody></tbody></table>
+      <summary data-i18n="more">More</summary>
+      <table id="seq"><thead><tr><th data-i18n="th.room">Room</th><th data-i18n="th.shortest">Shortest</th><th data-i18n="th.diff">+ vs prev</th><th data-i18n="th.yours">Yours</th></tr></thead><tbody></tbody></table>
       <div id="chain"></div>
-      <canvas id="chart" width="268" height="130" role="img" aria-label="Shortest moves for each room you have revealed"></canvas>
+      <canvas id="chart" width="268" height="130" role="img" aria-label="Shortest moves for each room you have revealed" data-i18n-aria="aria.chart"></canvas>
       <div id="fit"></div>
       <button id="fitBtn" aria-pressed="false">Show line of best fit</button>
-      <a id="sheet" href="worksheet.html" target="_blank" rel="noopener">Printable grids with (x, y) axes</a>
+      <a id="sheet" href="worksheet.html" target="_blank" rel="noopener" data-i18n="sheet.link">Printable grids with (x, y) axes</a>
       <p class="about" id="about"></p>
     </details>
-    <div id="keys">Arrows / WASD move · Space wait · Z undo · R restart · G grid<br>Cyan round ghosts patrol; purple horned ghosts chase along a clear row or column.</div>
+    <div id="keys" data-i18n="keys">Arrows / WASD move · Space wait · Z undo · R restart · G grid<br>Cyan round ghosts patrol; purple horned ghosts chase along a clear row or column.</div>
   </div>
 </div>
-<footer style="margin:14px 0;font-size:13px;color:var(--dim)"><a href="https://github.com/keithadler/heartgrid" target="_blank" rel="noopener">github.com/keithadler/heartgrid</a> · MIT licence</footer>
+<footer style="margin:14px 0;font-size:13px;color:var(--dim)"><a href="https://github.com/keithadler/heartgrid" target="_blank" rel="noopener">github.com/keithadler/heartgrid</a> · <span data-i18n="mit">MIT licence</span></footer>
 <!-- Hidden live region: game.js writes spoken updates here (hearts collected, "Caught!", and so on). -->
 <div class="sr" id="sr" aria-live="polite"></div>
 <!-- Order matters: each script uses the ones before it. game.js starts the game once it runs. -->
+<script src="i18n.js"></script><script>I18N.apply();</script>
 <script src="levels.js"></script><script src="engine.js"></script><script src="render.js"></script><script src="minimap.js"></script><script src="game.js"></script>
 </body></html>

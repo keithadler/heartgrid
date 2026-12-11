@@ -6,6 +6,8 @@
 (() => {   // wrapped in a function so none of these names leak into the page's global scope
   // The other scripts (loaded first by index.html) publish themselves on `window`; LEVELS comes from levels.js.
   const { Engine, Render, Minimap } = window, LEVELS = window.LEVELS, TILE = Render.TILE;
+  // t('key', { values }) gives a piece of text in the current language (see i18n.js).
+  const t = window.I18N.t;
   // Shorthand for document.getElementById, plus the three canvases: the board, the room map and the plot.
   const $ = id => document.getElementById(id);
   const canvas = $('cv'), g = canvas.getContext('2d'), mapCanvas = $('map'), chart = $('chart');
@@ -52,7 +54,7 @@
     hover: null, logPoints: false, fit: false,
     anim: null,          // description of the last move for the renderer's slide animation
     effects: [],         // floating hearts and splashes
-    message: '',         // the line of text under the stats
+    message: null,       // the line of text under the stats, as [key, values] for t() so it follows a language switch
     replay: null,        // { timer, i, paused, sol } while the shortest solution plays
     transition: null,
   };
@@ -83,6 +85,9 @@
   // Speak a message to screen readers through the hidden live region.  Clearing it first makes the same
   // text announce again; the short delay lets the browser notice the change.
   const announce = text => { $('sr').textContent = ''; setTimeout(() => { $('sr').textContent = text; }, 30); };
+  // Set the status line (and return its text, handy for announce).  messageText() reads it back in the current language.
+  const say = (key, vars) => { game.message = [key, vars]; return t(key, vars); };
+  const messageText = () => game.message ? t(game.message[0], game.message[1]) : '';
 
   // ---------------------------------------------------------------- loading a room
 
@@ -93,20 +98,23 @@
     // Reset all per-room state in one go.
     Object.assign(game, {
       index, room: Engine.parse(lv.rows), history: [], moves: 0, log: [], guess: null, replay: null,
-      won: false, dead: false, message: '', anim: null, effects: [],
+      won: false, dead: false, message: null, anim: null, effects: [],
     });
     game.bound = distanceBound(game.room);
     game.state = Engine.clone(game.room.start);               // play on a copy so the pristine start state survives restarts
     game.transition = from && !REDUCED ? { t0: performance.now(), dir: from.dir, image: from.image } : null;
-    $('title').textContent = `Room ${lv.n}: ${lv.name}`;
     $('guessIn').value = '';
-    // The "About" note in the More section, specific to this room's proof.
-    $('about').innerHTML = `The shortest-length claims were checked with the Lean 4 proof assistant against the rules in ` +
-      `<code>HeartGrid/Rules.lean</code> (this room: <code>L${lv.n}_solves</code>, <code>L${lv.n}_min</code>). ` +
-      `This page runs a separate JavaScript copy of those rules, kept in step by tests. ` +
-      (lv.proof === 'kernel' ? 'This room’s search was checked by the Lean kernel.' : 'This room’s search ran as compiled code, which also trusts the Lean compiler.');
-    fitCanvas(); refresh();
+    roomText(); fitCanvas(); refresh();
   }
+
+  /** The room's title and the "About" note in the More section (specific to this room's proof). */
+  function roomText() {
+    const lv = LEVELS[game.index];
+    $('title').textContent = t('title', { n: lv.n, name: window.I18N.roomName(lv) });
+    $('about').innerHTML = t('about', { n: lv.n }) + t(lv.proof === 'kernel' ? 'about.kernel' : 'about.native');
+  }
+  // After the language button is pressed, redraw everything this file writes.
+  window.I18N.onChange = () => { roomText(); refresh(); };
 
   /** Size the canvas: enough pixels to look sharp, and as large as the window allows without scrolling. */
   function fitCanvas() {
@@ -137,7 +145,7 @@
     $('pos').textContent = cellOf(pr, pc);
     // Net movement since the start: columns moved right = Δx, rows moved UP = Δy (so rows count backwards).
     $('net').textContent = `Δx ${pc - sc}, Δy ${sr - pr}`;
-    $('msg').textContent = game.message;
+    $('msg').textContent = messageText();
 
     // The ratio row.  While playing: "moves so far : shortest".  After clearing: shortest : yours, as a ratio,
     // a reduced fraction, a decimal and a percent.  Hidden until the shortest length is known.
@@ -145,27 +153,26 @@
     if (show && game.moves > 0) {
       if (game.won) {
         const d = gcd(lv.opt, game.moves);
-        $('ratioLabel').textContent = 'Shortest : yours';
+        $('ratioLabel').textContent = t('ratio.won');
         $('ratio').textContent = `${lv.opt} : ${game.moves} = ${lv.opt / d}/${game.moves / d} ≈ ${(lv.opt / game.moves).toFixed(2)} = ${Math.round(100 * lv.opt / game.moves)}%`;
       } else {
-        $('ratioLabel').textContent = 'Moves so far : shortest';
+        $('ratioLabel').textContent = t('ratio.playing');
         $('ratio').textContent = `${game.moves} : ${lv.opt}`;
       }
-    } else { $('ratioLabel').textContent = 'Moves : shortest'; $('ratio').textContent = '–'; }
+    } else { $('ratioLabel').textContent = t('ratio.idle'); $('ratio').textContent = '–'; }
 
     // Show / hide the guess box, the reveal button, the answer box and the results box depending on progress.
     $('guess').hidden = !(game.moves === 0 && game.guess === null && !show);
     $('reveal').hidden = show;
     $('proof').hidden = !show;
     if (show) {
-      $('proof').innerHTML = `Shortest possible: <b>${lv.opt}</b> moves.<br>Straight-line distance bound: <b>${game.bound}</b>. ` +
-        `Walls, blocks and ghosts account for the other <b>${lv.opt - game.bound}</b>.`;
+      $('proof').innerHTML = t('proof', { opt: lv.opt, bound: game.bound, extra: lv.opt - game.bound });
     }
     $('result').hidden = !game.won;
     if (game.won) {
-      const g1 = game.guess === null ? '' : `Your guess: <b>${game.guess}</b> · `;
-      $('result').innerHTML = `${g1}Distance bound: <b>${game.bound}</b> · Your moves: <b>${game.moves}</b> · Shortest: <b>${lv.opt}</b>` +
-        (game.guess === null ? '' : `<br>Guess was off by <b>${Math.abs(game.guess - game.moves)}</b> from your moves.`);
+      const g1 = game.guess === null ? '' : t('result.guess', { guess: game.guess });
+      $('result').innerHTML = g1 + t('result', { bound: game.bound, moves: game.moves, opt: lv.opt }) +
+        (game.guess === null ? '' : t('result.off', { diff: Math.abs(game.guess - game.moves) }));
     }
 
     // Enable / disable buttons to match the state: no undo with nothing to undo, no solution before it unlocks, etc.
@@ -173,16 +180,16 @@
     $('undo').disabled = !game.history.length || replaying;
     $('hint').disabled = replaying || !canSeeSolution();
     $('pause').hidden = $('stepBtn').hidden = !replaying;
-    $('pause').textContent = replaying && game.replay.paused ? 'Play' : 'Pause';
+    $('pause').textContent = t(replaying && game.replay.paused ? 'play' : 'pause');
     $('stepBtn').disabled = !(replaying && game.replay.paused);
     $('next').hidden = !(game.won && !game.finished);
-    $('note').textContent = canSeeSolution() ? '' : 'The shortest solution unlocks after you clear this room or try it twice.';
+    $('note').textContent = canSeeSolution() ? '' : t('note.locked');
     $('axes').setAttribute('aria-pressed', String(game.axes > 0));
-    $('axes').textContent = ['Grid (G)', 'Grid: cells (G)', 'Grid: lines (G)'][game.axes];
+    $('axes').textContent = t('grid.' + game.axes);
     $('axes').classList.toggle('axes-on', game.axes > 0);
     // Keep the canvas's text description current for screen readers.
-    canvas.setAttribute('aria-label', `Room ${lv.n}. You are on cell ${cellOf(pr, pc)}. ${game.state.hearts.size} hearts left. ` +
-      (game.state.hearts.size ? 'The door is shut.' : 'The door is open.'));
+    canvas.setAttribute('aria-label', t('aria.board', { n: lv.n, cell: cellOf(pr, pc), hearts: game.state.hearts.size }) +
+      t(game.state.hearts.size ? 'aria.shut' : 'aria.open'));
 
     renderLog();
     renderTable();
@@ -191,7 +198,7 @@
 
   /** The move log, either as arrows (↑ ↓ ← →) or as the list of cells visited, plus a tally of each direction. */
   function renderLog() {
-    $('logMode').textContent = game.logPoints ? 'Show as arrows' : 'Show as points';
+    $('logMode').textContent = t(game.logPoints ? 'log.arrows' : 'log.points');
     if (game.logPoints) {
       // Every earlier state's hero position, then the current one, gives the whole path from the start.
       const path = game.history.map(s => s.player).concat([game.state.player]);
@@ -200,7 +207,7 @@
     $('log').scrollTop = 1e6;                       // keep the newest moves in view
     // Count how many times each direction was used (a handy bit of data for adding up displacement).
     const n = d => game.log.filter(a => a === d).length;
-    $('tally').textContent = game.log.length ? `→ ${n('R')}   ← ${n('L')}   ↑ ${n('U')}   ↓ ${n('D')}   waits ${n('S')}` : '';
+    $('tally').textContent = game.log.length ? `→ ${n('R')}   ← ${n('L')}   ↑ ${n('U')}   ↓ ${n('D')}   ${t('tally.waits')} ${n('S')}` : '';
   }
 
   /** Shortest-length table, the first differences, and the plot - only for rooms whose length is known. */
@@ -232,7 +239,7 @@
     c.fillStyle = '#ff5d8f'; pts.forEach(([n, v]) => { c.beginPath(); c.arc(X(n), Y(v), 3.5, 0, 7); c.fill(); });
     c.strokeStyle = '#5ee0a0'; c.lineWidth = 2;
     LEVELS.filter(l => best[l.n]).forEach(l => { c.beginPath(); c.arc(X(l.n), Y(best[l.n]), 5.5, 0, 7); c.stroke(); });
-    let text = pts.length ? 'Pink dots: shortest possible. Green rings: your best.' : 'Reveal or clear a room to plot its shortest length.';
+    let text = t(pts.length ? 'chart.legend' : 'chart.empty');
     if (game.fit && pts.length >= 2) {
       // Least-squares line y = slope·x + intercept through the dots:
       //   slope = (n·Σxy − Σx·Σy) / (n·Σx² − (Σx)²),  intercept = (Σy − slope·Σx) / n.
@@ -242,11 +249,11 @@
       const slope = (n * sxy - sx * sy) / (n * sxx - sx * sx), icpt = (sy - slope * sx) / n;
       c.strokeStyle = '#ffe14a'; c.lineWidth = 1.5; c.beginPath();
       c.moveTo(X(1), Y(slope + icpt)); c.lineTo(X(maxN), Y(slope * maxN + icpt)); c.stroke();
-      text += ` Line: moves ≈ ${slope.toFixed(1)} × room + ${icpt.toFixed(1)} (about ${slope.toFixed(1)} more moves per room).`;
+      text += t('chart.line', { slope: slope.toFixed(1), icpt: icpt.toFixed(1) });
     }
     $('fit').textContent = text;
     $('fitBtn').setAttribute('aria-pressed', String(game.fit));
-    $('fitBtn').textContent = game.fit ? 'Hide line of best fit' : 'Show line of best fit';
+    $('fitBtn').textContent = t(game.fit ? 'fit.hide' : 'fit.show');
   }
 
   // ---------------------------------------------------------------- playing
@@ -256,12 +263,12 @@
     if (game.won || game.dead || game.transition) return false;
     const result = Engine.step(game.room.L, game.state, action);
     // Tried the door with hearts left: say so, but this is not a move.
-    if (result.locked) { game.message = 'The door is sealed – collect every heart first.'; announce(game.message); refresh(); return false; }
+    if (result.locked) { announce(say('msg.locked')); refresh(); return false; }
     if (!result.moved) return false;      // bumped a wall: nothing happens, not even a ghost move
 
     // Keep the old state for undo, adopt the new one, and count the move.
     const before = game.state;
-    game.history.push(before); game.state = result.state; game.moves++; game.log.push(action); game.message = '';
+    game.history.push(before); game.state = result.state; game.moves++; game.log.push(action); game.message = null;
     if (action !== 'S') game.facing = action;
     // Remember what the old positions were so the renderer can slide pieces from there to here.
     game.anim = { t0: performance.now(), d: action, waited: result.waited, pushed: result.pushed,
@@ -269,14 +276,14 @@
 
     // Turn engine events into little effects, messages and spoken announcements.
     const now = performance.now();
-    if (result.event === 'splash') { game.effects.push({ at: result.at, t0: now, kind: 'splash' }); announce('The block fills the water.'); }
+    if (result.event === 'splash') { game.effects.push({ at: result.at, t0: now, kind: 'splash' }); announce(t('msg.splash')); }
     if (result.event === 'heart' || result.event === 'open') {
       game.effects.push({ at: result.at, t0: now, kind: 'heart' });
-      announce(`Heart collected, ${game.state.hearts.size} left.`);
+      announce(t('msg.heart', { n: game.state.hearts.size }));
     }
-    if (result.event === 'open') { game.message = 'The door opens!'; announce('The door opens!'); }
+    if (result.event === 'open') announce(say('msg.open'));
     if (game.state.dead) {
-      game.dead = true; game.message = 'Caught! Press Z to undo or R to restart.'; announce('Caught!');
+      game.dead = true; say('msg.caught'); announce(t('msg.caughtShort'));
       if (!game.replay) tries[game.index] = (tries[game.index] || 0) + 1;
     }
     if (result.event === 'win') onWin();
@@ -287,8 +294,7 @@
   function onWin() {
     game.won = true;
     const lv = LEVELS[game.index], perfect = game.moves === lv.opt;
-    game.message = perfect ? `Perfect run – ${game.moves} moves, the shortest possible!` : `Cleared in ${game.moves} moves (shortest possible: ${lv.opt}).`;
-    announce(game.message);
+    announce(say(perfect ? 'msg.perfect' : 'msg.cleared', { moves: game.moves, opt: lv.opt }));
     if (game.replay) return;                          // a replay does not count as a score
     if (!best[lv.n] || game.moves < best[lv.n]) { best[lv.n] = game.moves; store.write('heartgrid2', best); }
     revealed.add(lv.n); store.write('heartgrid2r', [...revealed]);
@@ -297,7 +303,7 @@
   /** Walk through the door: slide the old room out and the next one in. */
   function nextRoom() {
     if (!game.won || game.transition) return;
-    if (game.index + 1 >= LEVELS.length) { game.finished = true; game.message = 'You have crossed every room!'; refresh(); return; }
+    if (game.index + 1 >= LEVELS.length) { game.finished = true; say('msg.finished'); refresh(); return; }
     const dir = OPPOSITE[LEVELS[game.index + 1].enter] || 'R';
     const image = new Image();
     image.onload = () => loadRoom(game.index + 1, { dir, image });
@@ -307,7 +313,7 @@
   /** Take back the last move (free, and it can be repeated all the way to the start). */
   function undo() {
     if (!game.history.length || game.replay || game.transition) return;
-    game.state = game.history.pop(); game.moves--; game.log.pop(); game.won = game.dead = false; game.anim = null; game.message = '';
+    game.state = game.history.pop(); game.moves--; game.log.pop(); game.won = game.dead = false; game.anim = null; game.message = null;
     refresh();
   }
   /** Start the room again.  Restarting part-way through counts as a try (it unlocks the solution sooner). */
@@ -326,7 +332,7 @@
   function lockGuess() {
     const v = parseInt($('guessIn').value, 10);
     if (!(v >= 0)) { $('guessIn').focus(); return; }
-    game.guess = v; game.message = `Guess locked in: ${v} moves.`; refresh(); canvas.focus();
+    game.guess = v; say('msg.guess', { v }); refresh(); canvas.focus();
   }
 
   /** Replay the shortest solution, with pause and single-step. */
@@ -335,7 +341,7 @@
     revealOptimum();
     loadRoom(game.index);
     game.replay = { timer: null, i: 0, paused: false, sol: LEVELS[game.index].sol };
-    game.message = 'Replaying the shortest solution…';
+    say('msg.replay');
     refresh(); scheduleReplay(0);
   }
   // The replay is a chain of timeouts: each step schedules the next, so Pause just stops scheduling.
@@ -348,7 +354,7 @@
   function stepReplay() {
     const r = game.replay; if (!r) return;
     if (r.i >= r.sol.length) { game.replay = null; refresh(); return; }
-    act(r.sol[r.i++]); game.message = '';
+    act(r.sol[r.i++]); game.message = null;
     if (r.i >= r.sol.length) { game.replay = null; refresh(); }
   }
   /** Toggle pause / play on the replay. */
@@ -422,8 +428,8 @@
 
   /** Text to lay over the board, or null. */
   function currentBanner() {
-    if (game.dead) return { title: 'Caught!', subtitle: 'Z to undo · R to restart' };
-    if (game.finished) return { title: 'Every room cleared!', subtitle: 'Nicely done' };
+    if (game.dead) return { title: t('banner.caught'), subtitle: t('banner.caughtSub') };
+    if (game.finished) return { title: t('banner.done'), subtitle: t('banner.doneSub') };
     return null;
   }
 
